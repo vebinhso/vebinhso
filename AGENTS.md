@@ -16,3 +16,4 @@
 - Own the continuous terrain in PlotAndPlacement alone and separate roads/plots vertically with a restricted camera depth range, to prevent distant z-fighting.
 - Garden actions use authenticated transactional database functions, friend-scoped RLS and Realtime; growth derives from watered timestamps at Vietnamese day boundaries instead of scheduled writes.
 - Persist cumulative garden spending with game saves and reconcile older spending snapshots in a trigger, so delayed client saves cannot refund garden purchases.
+- Keep pending garden RPC contracts in garden-contracts without editing generated database types; retain the authenticated client and validate JSON results so missing migrations fail rather than simulate success.

@@ -1018,16 +1018,7 @@ function AiPage() {
                   </p>
                 </div>
               )}
-
-
-                  disabled={loading}
-                  className="toy-button toy-button-primary flex-1 !text-xs sm:!text-sm disabled:opacity-50"
-                >
-                  {loading ? `⏳ ${en ? "Analyzing" : "Đang phân tích"} ${Math.round(progress)}%` : (en ? "🔍 Check image" : "🔍 Kiểm tra ảnh")}
-                </button>
-
-
-              {imgResult && (
+                            {imgResult && (
                 <div className="space-y-3 rounded-2xl border-2 border-border p-3">
                   <p className={`text-center font-black text-sm sm:text-lg ${scoreText(imgResult.aiScore)}`}>
                     {(en ? VERDICT_EN : VERDICT_VI)[imgResult.verdict] ?? (en ? "Uncertain" : "Chưa chắc chắn")}

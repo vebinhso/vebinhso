@@ -14,7 +14,8 @@ export const readGarden = createServerFn({ method: "GET" }).middleware([requireS
   ]);
   if (plants.error || inventory.error || state.error) throw new Error("Cannot load garden");
   const ids = [...new Set((plants.data ?? []).map(p => p.owner_id))];
-  const profiles = ids.length ? await supabase.from("profiles").select("user_id,username").in("user_id", ids) : { data: [] };
+  const profiles = ids.length ? await supabase.rpc("list_visible_profiles", { _user_ids: ids }) : { data: [], error: null };
+  if (profiles.error) throw new Error("Cannot load garden owners");
   const names = new Map((profiles.data ?? []).map(p => [p.user_id, p.username]));
   const now = Date.now();
   return {

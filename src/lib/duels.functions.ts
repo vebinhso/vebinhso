@@ -407,9 +407,8 @@ async function loadQuestions(supabase: any, ids: string[]): Promise<DuelQuestion
 async function loadPlayers(supabase: any, ids: string[]): Promise<Map<string, DuelPlayerInfo>> {
   const map = new Map<string, DuelPlayerInfo>();
   if (!ids.length) return map;
-  const { data } = await (supabase.from("profiles") as any)
-    .select("user_id, username, display_name, avatar_url")
-    .in("user_id", ids);
+  const { data, error } = await supabase.rpc("list_visible_profiles", { _user_ids: ids });
+  if (error) throw new Error(error.message);
   for (const r of ((data ?? []) as any[])) {
     map.set(String(r.user_id), {
       userId: String(r.user_id),

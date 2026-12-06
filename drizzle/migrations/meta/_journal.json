@@ -22,6 +22,20 @@
       "when": 1792137326604,
       "tag": "0002_shared_neighborhood_garden",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796518440357,
+      "tag": "0003_scope_profile_reads_and_safe_directory",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796518501212,
+      "tag": "0004_bound_profile_search_queries",
+      "breakpoints": true
     }
   ]
 }

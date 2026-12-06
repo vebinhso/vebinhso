@@ -151,8 +151,11 @@ export async function renameAccount(newName: string): Promise<{ ok: boolean; msg
   const changes = (prof as any)?.name_changes ?? 0;
   const cost = changes === 0 ? 0 : 50;
 
-  const { data: existing } = await supabase
-    .from("profiles").select("user_id").eq("username", name).maybeSingle();
+  const { data: matchingProfiles } = await supabase.rpc("list_visible_profiles", {
+    _query: name,
+    _username_only: true,
+  });
+  const existing = matchingProfiles?.find((profile) => profile.username.toLowerCase() === name.toLowerCase());
   if (existing && (existing as any).user_id !== u.id) {
     return { ok: false, msg: "Tên này đã có người dùng", cost };
   }

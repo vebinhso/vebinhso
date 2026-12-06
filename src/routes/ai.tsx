@@ -312,10 +312,10 @@ async function decodeQrFromImage(dataUrl: string): Promise<string> {
     throw new Error("Trình duyệt này chưa hỗ trợ đọc QR trực tiếp. Hãy dùng Chrome hoặc Edge phiên bản mới.");
   }
   const image = new Image();
-  image.src = dataUrl;
   await new Promise<void>((resolve, reject) => {
     image.onload = () => resolve();
     image.onerror = () => reject(new Error("Không thể đọc ảnh mã QR."));
+    image.src = dataUrl;
   });
   const detector = new Detector({ formats: ["qr_code"] });
   const codes = await detector.detect(image);
@@ -1018,7 +1018,7 @@ function AiPage() {
                   </p>
                 </div>
               )}
-                            {imgResult && (
+              {imgResult && (
                 <div className="space-y-3 rounded-2xl border-2 border-border p-3">
                   <p className={`text-center font-black text-sm sm:text-lg ${scoreText(imgResult.aiScore)}`}>
                     {(en ? VERDICT_EN : VERDICT_VI)[imgResult.verdict] ?? (en ? "Uncertain" : "Chưa chắc chắn")}

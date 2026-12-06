@@ -301,6 +301,29 @@ function highlightText(
   return out;
 }
 
+type QrDetectorResult = { rawValue?: string; format?: string };
+type QrDetectorLike = { detect: (source: CanvasImageSource) => Promise<QrDetectorResult[]> };
+type QrDetectorConstructor = new (options?: { formats?: string[] }) => QrDetectorLike;
+
+/** Decode QR locally in the browser; never open the decoded URL. */
+async function decodeQrFromImage(dataUrl: string): Promise<string> {
+  const Detector = (window as unknown as { BarcodeDetector?: QrDetectorConstructor }).BarcodeDetector;
+  if (!Detector) {
+    throw new Error("Trình duyệt này chưa hỗ trợ đọc QR trực tiếp. Hãy dùng Chrome hoặc Edge phiên bản mới.");
+  }
+  const image = new Image();
+  image.src = dataUrl;
+  await new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("Không thể đọc ảnh mã QR."));
+  });
+  const detector = new Detector({ formats: ["qr_code"] });
+  const codes = await detector.detect(image);
+  const value = codes.find((item) => item.rawValue?.trim())?.rawValue?.trim();
+  if (!value) throw new Error("Không tìm thấy mã QR hợp lệ trong ảnh.");
+  return value;
+}
+
 function AiPage() {
   const en = useLocale() === "en";
   const navigate = useNavigate();
@@ -375,6 +398,8 @@ function AiPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string>("");
   const [imgResult, setImgResult] = useState<Awaited<ReturnType<typeof analyzeImage>> | null>(null);
+  const [qrUrl, setQrUrl] = useState("");
+  const [qrResult, setQrResult] = useState<Awaited<ReturnType<typeof analyzeLink>> | null>(null);
 
   const videoRef = useRef<HTMLInputElement>(null);
   const [videoFile, setVideoFile] = useState<File | null>(null);
@@ -489,6 +514,37 @@ function AiPage() {
     );
     if (r) setImgResult(r);
   }
+  async function doQrCheck() {
+    if (!preview || !preview.startsWith("data:image/")) {
+      setError(en ? "Upload a QR image first." : "Hãy tải ảnh mã QR lên trước.");
+      return;
+    }
+    setQrUrl("");
+    setQrResult(null);
+    const decoded = await withProgress(
+      [en ? "Reading QR code..." : "Đang đọc mã QR...", en ? "Extracting destination..." : "Đang trích xuất đường dẫn..."],
+      async () => decodeQrFromImage(preview),
+    );
+    if (!decoded) return;
+    let parsed: URL;
+    try {
+      parsed = new URL(decoded);
+    } catch {
+      setError(en ? "This QR code does not contain a valid web link." : "Mã QR này không chứa đường link hợp lệ.");
+      return;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      setError(en ? "This QR code does not contain a supported web link." : "Mã QR không chứa đường link web HTTP/HTTPS được hỗ trợ.");
+      return;
+    }
+    setQrUrl(parsed.href);
+    const result = await withProgress(
+      [en ? "Checking the decoded URL..." : "Đang kiểm tra đường link đã giải mã...", en ? "Analyzing suspicious patterns..." : "Đang phân tích dấu hiệu đáng ngờ...", en ? "Preparing the safety result..." : "Đang tổng hợp kết quả an toàn..."],
+      () => runLink({ data: { url: parsed.href, locale: en ? "en" : "vi", source: "user" } }),
+    );
+    if (result) setQrResult(result);
+  }
+
   async function doVideo() {
     if (!videoFile) {
       setError("Hãy chọn một video trước.");
@@ -902,7 +958,7 @@ function AiPage() {
                   }}
                 />
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   onClick={doImage}
                   disabled={loading}
@@ -910,11 +966,20 @@ function AiPage() {
                 >
                   {loading ? `⏳ ${en ? "Analyzing" : "Đang phân tích"} ${Math.round(progress)}%` : (en ? "🔍 Check image" : "🔍 Kiểm tra ảnh")}
                 </button>
+                <button
+                  onClick={doQrCheck}
+                  disabled={loading || !preview.startsWith("data:image/")}
+                  className="toy-button flex-1 !text-xs sm:!text-sm disabled:opacity-50"
+                >
+                  {en ? "🔳 Scan QR safety" : "🔳 Quét QR an toàn"}
+                </button>
                 {preview && (
                   <button
                     onClick={() => {
                       setPreview("");
                       setImgResult(null);
+                      setQrUrl("");
+                      setQrResult(null);
                     }}
                     className="toy-button !text-xs sm:!text-sm"
                   >
@@ -922,6 +987,45 @@ function AiPage() {
                   </button>
                 )}
               </div>
+              {qrUrl && (
+                <div className="rounded-xl border-2 border-border bg-background/70 p-3 space-y-2">
+                  <p className="text-xs font-black">{en ? "Decoded destination (not opened)" : "Đường link giải mã được (chưa mở)"}</p>
+                  <p className="break-all text-xs font-bold text-foreground">{qrUrl}</p>
+                  {qrResult ? (
+                    <>
+                      <div className={`rounded-lg p-2 text-sm font-black ${
+                        qrResult.riskScore >= 70 ? "bg-red-100 text-red-800" :
+                        qrResult.riskScore >= 40 || qrResult.level === "unknown" ? "bg-amber-100 text-amber-900" :
+                        "bg-emerald-100 text-emerald-800"
+                      }`}>
+                        {qrResult.riskScore >= 70
+                          ? (en ? "⚠️ DANGEROUS — do not open" : "⚠️ NGUY HIỂM — không nên truy cập")
+                          : qrResult.riskScore >= 40 || qrResult.level === "unknown"
+                            ? (en ? "⚠️ SUSPICIOUS — verify before opening" : "⚠️ ĐÁNG NGỜ — cần kiểm chứng trước khi truy cập")
+                            : (en ? "✓ No obvious risk detected (not a guarantee)" : "✓ Chưa phát hiện dấu hiệu nguy hiểm (không đảm bảo an toàn tuyệt đối)")}
+                      </div>
+                      <Gauge value={qrResult.riskScore} label={en ? "Estimated URL risk" : "Mức độ rủi ro ước tính của đường link"} />
+                      <p className="text-xs font-bold">{qrResult.summary}</p>
+                      <SignList title={en ? "Warning signs" : "Dấu hiệu cảnh báo"} items={qrResult.redFlags} tone="bad" />
+                      <SignList title={en ? "Normal signs" : "Dấu hiệu bình thường"} items={qrResult.goodSigns} tone="good" />
+                      <SignList title={en ? "Safety advice" : "Khuyến nghị an toàn"} items={qrResult.advice} tone="info" />
+                    </>
+                  ) : (
+                    <p className="text-xs font-bold text-muted-foreground">{en ? "The QR code was decoded. URL analysis is still running or could not be completed." : "Đã đọc được mã QR. Phân tích đường link đang chạy hoặc chưa hoàn tất."}</p>
+                  )}
+                  <p className="text-[10px] font-bold text-muted-foreground">
+                    {en ? "AI-based URL screening only. It does not query a live threat-intelligence database; a low score does not prove a site is safe." : "Đây là sàng lọc URL bằng AI, chưa truy vấn cơ sở dữ liệu mã độc theo thời gian thực; điểm thấp không chứng minh website an toàn."}
+                  </p>
+                </div>
+              )}
+
+
+                  disabled={loading}
+                  className="toy-button toy-button-primary flex-1 !text-xs sm:!text-sm disabled:opacity-50"
+                >
+                  {loading ? `⏳ ${en ? "Analyzing" : "Đang phân tích"} ${Math.round(progress)}%` : (en ? "🔍 Check image" : "🔍 Kiểm tra ảnh")}
+                </button>
+
 
               {imgResult && (
                 <div className="space-y-3 rounded-2xl border-2 border-border p-3">

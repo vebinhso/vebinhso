@@ -475,6 +475,8 @@ function AiPage() {
     reader.onload = () => {
       setError(null);
       setImgResult(null);
+      setQrUrl("");
+      setQrResult(null);
       setPreview(String(reader.result || ""));
     };
     reader.readAsDataURL(f);
@@ -499,6 +501,8 @@ function AiPage() {
       e.preventDefault();
       setPreview(t.trim());
       setImgResult(null);
+      setQrUrl("");
+      setQrResult(null);
     }
   }
 

@@ -25,7 +25,7 @@ async function refresh(uid: string) {
     /* noop */
   }
   const [profilesRes, friendsRes] = await Promise.all([
-    supabase.from("profiles").select("user_id, username, created_at"),
+    supabase.rpc("list_visible_profiles", {}),
     supabase.from("friends").select("*"),
   ]);
   PROFILES = (profilesRes.data || []).map((p: any) => ({

@@ -72,8 +72,8 @@ function Chat() {
         let teacher: Account | null = null;
         const tId = (cls as any)?.teacher_id as string | undefined;
         if (tId && tId !== user.id) {
-          const { data: tp } = await supabase
-            .from("profiles").select("user_id, username").eq("user_id", tId).maybeSingle();
+          const { data: teacherProfiles } = await supabase.rpc("list_visible_profiles", { _user_ids: [tId] });
+          const tp = teacherProfiles?.[0];
           if (tp) teacher = { id: (tp as any).user_id, username: (tp as any).username, email: "", createdAt: "" } as Account;
         }
         if (!cancelled) setClassMode({ id: classId, name: (cls as any)?.name || "Lớp học", memberIds: ids, teacher });

@@ -24,19 +24,13 @@ export const searchHouseAccounts = createServerFn({ method: "POST" })
   .inputValidator((input: { query: string }) => ({ query: String(input.query ?? "").trim().slice(0, 40) }))
   .handler(async ({ data, context }): Promise<HouseSearchResult[]> => {
     if (data.query.length < 2) return [];
-    const pattern = `%${data.query}%`;
-    const columns = "user_id, username, display_name, avatar_url, house_privacy, house_name";
-    const [byUsername, byDisplayName] = await Promise.all([
-      (context.supabase.from("profiles") as any).select(columns).ilike("username", pattern).limit(12),
-      (context.supabase.from("profiles") as any).select(columns).ilike("display_name", pattern).limit(12),
-    ]);
-    if (byUsername.error) throw new Error(byUsername.error.message);
-    if (byDisplayName.error) throw new Error(byDisplayName.error.message);
-    const unique = new Map<string, HouseSearchResult>();
-    for (const row of [...(byUsername.data ?? []), ...(byDisplayName.data ?? [])]) {
-      if (row.user_id !== context.userId) unique.set(row.user_id, row as HouseSearchResult);
-    }
-    return Array.from(unique.values()).slice(0, 12);
+    const { data: profiles, error } = await context.supabase.rpc("list_visible_profiles", {
+      _query: data.query,
+    });
+    if (error) throw new Error(error.message);
+    return (profiles ?? [])
+      .filter((profile) => profile.user_id !== context.userId)
+      .slice(0, 12) as HouseSearchResult[];
   });
 
 export const listFriendHouses = createServerFn({ method: "GET" })
@@ -183,21 +177,22 @@ export const getVisitableHouse = createServerFn({ method: "POST" })
     if (cvErr) throw new Error(cvErr.message);
     if (!canVisit) throw new Error("Căn nhà này hiện không mở cho bạn tham quan.");
 
-    const [prof, items, walls, roofs, floors, outfit] = await Promise.all([
-      (supabase.from("profiles") as any)
-        .select("user_id, username, display_name, avatar_url, house_name, house_privacy, coop_build")
-        .eq("user_id", data.ownerId).maybeSingle(),
+    const [profileRows, items, walls, roofs, floors, outfit, coopBuild] = await Promise.all([
+      supabase.rpc("list_visible_profiles", { _user_ids: [data.ownerId] }),
       supabase.from("placed_items").select("*").eq("user_id", data.ownerId),
       supabase.from("walls").select("*").eq("user_id", data.ownerId),
       supabase.from("roofs").select("*").eq("user_id", data.ownerId),
       (supabase.from as unknown as (t: string) => any)("floors").select("*").eq("user_id", data.ownerId),
       (supabase.from as unknown as (t: string) => any)("character_outfit").select("*").eq("user_id", data.ownerId).maybeSingle(),
+      supabase.rpc("can_coop_build", { owner: data.ownerId }),
     ]);
-    if (prof.error) throw new Error(prof.error.message);
-    if (!prof.data) throw new Error("Không tìm thấy chủ nhà.");
+    if (profileRows.error) throw new Error(profileRows.error.message);
+    if (coopBuild.error) throw new Error(coopBuild.error.message);
+    const profile = profileRows.data?.[0];
+    if (!profile) throw new Error("Không tìm thấy chủ nhà.");
 
     return {
-      owner: prof.data as HouseSnapshot["owner"],
+      owner: { ...profile, coop_build: !!coopBuild.data } as HouseSnapshot["owner"],
       placed: (items.data ?? []).map((r: any) => ({
         id: r.id, itemId: r.item_id, x: r.x, z: r.z, rotation: r.rotation, floor: r.floor ?? 0,
         ...(r.angle_rad != null ? { angleRad: r.angle_rad } : {}),
@@ -221,11 +216,12 @@ export const getUsername = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: { userId: string }) => ({ userId: String(input.userId) }))
   .handler(async ({ data, context }) => {
-    const { data: row, error } = await context.supabase
-      .from("profiles")
-      .select("username, display_name, avatar_url")
-      .eq("user_id", data.userId)
-      .maybeSingle();
+    const { data: rows, error } = await context.supabase.rpc("list_visible_profiles", {
+      _user_ids: [data.userId],
+    });
     if (error) throw new Error(error.message);
-    return row as { username: string; display_name: string | null; avatar_url: string | null } | null;
+    const row = rows?.[0];
+    return row
+      ? { username: row.username, display_name: row.display_name, avatar_url: row.avatar_url }
+      : null;
   });
